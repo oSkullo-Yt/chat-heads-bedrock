@@ -20,7 +20,7 @@ canvas{width:128px;height:128px;image-rendering:pixelated;border:1px solid #333}
 <canvas id="c" width="8" height="8" hidden></canvas><button id="send" disabled>Next</button><button id="back">Back</button></section>
 <section id="s3" hidden><p>Pick an overlay effect</p><div id="tiles"></div><input type="hidden" id="fx" value="none">
 <button id="done">Add my head</button><button id="back2">Back</button></section>
-<p id="msg"></p><input id="me" maxlength="20" autocomplete="off" placeholder="Your exact username (for mention alerts)"><button id="dl" disabled>Download config pack</button><p id="count"></p>
+<p id="msg"></p><input id="me" maxlength="20" autocomplete="off" placeholder="Your exact username (for mention alerts)"><select id="layout"><option value="normal">Chat layout: Normal (top left)</option><option value="java">Chat layout: Java (bottom left)</option></select><button id="dl" disabled>Download config pack</button><p id="count"></p>
 <h2>History</h2><ul id="list" style="list-style:none;padding:0;text-align:left"></ul>
 <small>Needs the main <a href="https://www.curseforge.com/members/oskullo/projects">Chat Heads pack from CurseForge</a>. Put the config above it. <span id="scope"></span></small>
 </main>
@@ -77,38 +77,47 @@ $('done').onclick = async () => {
   } catch { say('Could not save. Please try again.'); }
   $('done').disabled = false;
 };
-let FX_OF = {}, ME = '';
-function alerts(node, names) {
-  const src = node.find(c => c.default_head_0);
-  if (!ME || !src || src.default_head_0.bindings[0].source_control_name !== 'chat_text') return;
-  const b0 = src.default_head_0.bindings.slice(0,2), rc = {binding_type:'view', source_property_name:"('§r' + #clean)", target_property_name:'#rc'};
-  const hit = `(not ((#rc - '@${ME}') = #rc))`;
-  const show = expr => [...structuredClone(b0), {...rc}, {binding_type:'view', source_property_name:expr, target_property_name:'#visible'}];
-  const at = (y, more) => ({anchor_from:'top_left', anchor_to:'top_middle', [y+'|default']:['125%', y === '$ch_alert_y' ? '0px' : '11px'], offset:y, visible:false, ...more});
-  const line = (key, y, text, color, expr) => node.push({[key]: at(y, {type:'label', text, color, localize:false, shadow:true, layer:62, bindings:show(expr)})});
-  const bg = (key, y) => node.push({[key]: at(y, {type:'image', texture:'textures/ui/Black', alpha:0.75, size:['110%', 11], layer:60, bindings:show(hit)})});
-  bg('alert_bg_top', '$ch_alert_y'); bg('alert_bg_low', '$ch_alert_low');
-  names.forEach((n,i) => line('alert_from_'+i, '$ch_alert_y', `@${n} mentioned you`, [1,0.85,0.2], `(${hit} and ${has(n)})`));
-  line('alert_from_other', '$ch_alert_y', 'Someone mentioned you', [1,0.85,0.2], names.length ? `(${hit} and (not (${names.map(has).join(' or ')})))` : hit);
-  node.push({alert_text: at('$ch_alert_low', {type:'label', text:'#text', localize:false, layer:62, size:['105%', 10], bindings:[{binding_type:'view', source_control_name:'chat_text', resolve_sibling_scope:true, source_property_name:'#text', target_property_name:'#text'}, ...show(hit)]})});
+let FX_OF = {}, ME = '', LAYOUT = 'normal';
+// Characters that can follow a name: worlds use "<Name>", servers use "Name:" or colour codes and tags.
+const ENDS = ['>', ':', ' [', ' »', '»', ' ➜', ' ➤', ' →', ' |', ...'0123456789abcdefghijklmnopqrstuvr'.split('').map(c => '§' + c), ' §'];
+const has = n => `(not ((#n${ENDS.map(s => ` - '${n}${s}'`).join('')}) = #n))`;
+const any = names => names.length ? '(' + names.map(has).join(' or ') + ')' : "(1 = 0)";
+function show(src, expr) {
+  return [{binding_type:'view', source_control_name:src, resolve_sibling_scope:true, source_property_name:"('§r' + #text)", target_property_name:'#n'},
+          {binding_type:'view', source_property_name:expr, target_property_name:'#visible'}];
 }
-const has = n => '(' + ['>',' >',' »','»',':',' ➜',' ➤',' →',' |'].map(s => `(not ((#rc - '${n}${s}') = #rc))`).join(' or ') + ')';
+function alerts(node, names, src) {
+  if (!ME || src !== 'chat_text') return;
+  const hit = `(not ((#n - '@${ME}') = #n))`;
+  const [top, low] = LAYOUT === 'java' ? ['-150px', '-139px'] : ['0px', '11px'];
+  const add = (key, y, expr, more) => node.push({[key]: {anchor_from:'top_left', anchor_to:'top_middle', offset:['125%', y], visible:false, bindings:show(src, expr), ...more}});
+  const title = (key, text, expr) => add(key, top, expr, {type:'label', text, color:[1,0.85,0.2], localize:false, shadow:true, layer:62});
+  const bg = {type:'image', texture:'textures/ui/Black', alpha:0.75, size:['110%', '11px'], layer:60};
+  add('alert_bg_top', top, hit, bg); add('alert_bg_low', low, hit, bg);
+  names.forEach((n,i) => title('alert_from_'+i, `@${n} mentioned you`, `(${hit} and ${has(n)})`));
+  title('alert_from_other', 'Someone mentioned you', `(${hit} and (not ${any(names)}))`);
+  add('alert_text', low, hit, {type:'label', text:'#text', localize:false, layer:62, size:['105%', '10px']});
+  node[node.length-1].alert_text.bindings.unshift({binding_type:'view', source_control_name:src, resolve_sibling_scope:true, source_property_name:'#text', target_property_name:'#text'});
+}
 function patch(node, names) {
   if (Array.isArray(node) && node.some(c => c.my_head)) {
-    const tpl = node.find(c => c.my_head).my_head, b0 = node.find(c => c.default_head_0).default_head_0.bindings.slice(0,2).concat({binding_type:'view', source_property_name:"('§r' + #clean)", target_property_name:'#rc'});
-    node.splice(node.findIndex(c => c.my_head), 1);
-    alerts(node, names);
+    const tpl = node.find(c => c.my_head).my_head, src = tpl.bindings[0].source_control_name;
+    const fallback = node.find(c => c.default_head_0).default_head_0;
+    for (let i = node.length - 1; i >= 0; i--) if (Object.keys(node[i]).some(k => k === 'my_head' || k.startsWith('default_head_'))) node.splice(i, 1);
+    node.push({default_head_0: {...fallback, bindings:show(src, `((not ((#n - '> ') = #n)) and (not ${any(names)}))`)}});
+    alerts(node, names, src);
     const ti = node.findIndex(c => c.tap_me);
-    if (ti >= 0) { const tap = node.splice(ti, 1)[0].tap_me; names.forEach((n,i) => { const t = structuredClone(tap); t.bindings[1].source_property_name = has(n).replaceAll('#rc', '#n'); t.controls[0].box.controls[0].ch_msg.property_bag['#msg'] = '@' + n; node.push({['tap_user_'+i]: t}); }); }
-    const nobody = '(not (' + names.map(has).join(' or ') + '))';
-    node.forEach(c => Object.entries(c).forEach(([k,v]) => { if (k.startsWith('default_head_')) v.bindings.forEach(b => {
-      if (b.source_property_name) b.source_property_name = b.source_property_name.replace("((#rm - 'oSkulloYT') = #rm)", () => nobody); }); }));
+    if (ti >= 0) {
+      const tap = node.splice(ti, 1)[0].tap_me;
+      names.forEach((n,i) => { const t = structuredClone(tap); t.bindings = show(src, has(n)); t.controls[0].box.controls[0].ch_msg.property_bag['#msg'] = '@' + n; node.push({['tap_user_'+i]: t}); });
+    }
     names.forEach((n,i) => {
       const longer = names.filter(o => o!==n && o.toLowerCase().endsWith(n.toLowerCase()));
-      const expr = longer.length ? `(${has(n)} and (not (${longer.map(has).join(' or ')})))` : has(n);
-      node.push({['user_head_'+i]: {...tpl, texture:'textures/chat_heads/users/'+n, bindings:[...b0, {binding_type:'view', source_property_name:expr, target_property_name:'#visible'}]}});
+      const expr = longer.length ? `(${has(n)} and (not ${any(longer)}))` : has(n);
+      const head = {...tpl, texture:'textures/chat_heads/users/'+n, visible:false, bindings:show(src, expr)};
+      node.push({['user_head_'+i]: head});
       const e = FX_OF[n];
-      if (FX[e]) { const head = node[node.length-1]['user_head_'+i]; node.push({['user_fx_'+i]: {...head, texture:'textures/chat_heads/fx/'+e, layer:head.layer+1, uv_size:[32,32], uv:`@${head.layer > 30 ? 'hud' : 'chat'}.anim_fx`}}); }
+      if (FX[e]) node.push({['user_fx_'+i]: {...head, texture:'textures/chat_heads/fx/'+e, layer:head.layer+1, uv_size:[32,32], uv:`@${head.layer > 30 ? 'hud' : 'chat'}.anim_fx`}});
     });
   } else if (node && typeof node === 'object') Object.values(node).forEach(v => patch(v, names));
 }
@@ -116,13 +125,14 @@ $('dl').onclick = async () => {
   try {
     const zip = new JSZip(), names = heads.map(h => h.name);
     ME = $('me').value.trim();
+    LAYOUT = $('layout').value;
     if (ME && !NAME.test(ME)) return say('Check your username in the mention box.');
     try { localStorage.setItem('ch_me', ME); } catch {}
     FX_OF = Object.fromEntries(heads.map(h => [h.name, h.fx]));
     for (const [f, d] of Object.entries(BASE.ui)) { const copy = structuredClone(d); delete copy.chat_screen_content; patch(copy, names); zip.file('ui/'+f, JSON.stringify(copy)); }
     heads.forEach(h => zip.file(`textures/chat_heads/users/${h.name}.png`, h.png, {base64:true}));
     zip.file('pack_icon.png', BASE.icon, {base64:true}); zip.file('LICENSE.txt', BASE.lic);
-    const man = {"format_version":3,"header":{"name":"§aChat Heads Config","description":"Player heads next to chat messages. Add the Chat Heads Config pack to show your own skin head and other players\u2019 heads.","uuid":"62c5a323-2430-4367-921a-7d55fdc6f63b","version":"1.0.1","min_engine_version":"1.26.0"},"modules":[{"type":"resources","description":"Player heads next to chat messages","uuid":"704e3cad-0572-4e47-96c7-c2395cfe286d","version":"1.0.1"}],"metadata":{"authors":["oSkullo"],"license":"See LICENSE.txt"}};
+    const man = {"format_version":3,"header":{"name":"§aChat Heads Config","description":"Player heads next to chat messages. Add the Chat Heads Config pack to show your own skin head and other players\u2019 heads.","uuid":"62c5a323-2430-4367-921a-7d55fdc6f63b","version":"1.0.2","min_engine_version":"1.26.0"},"modules":[{"type":"resources","description":"Player heads next to chat messages","uuid":"704e3cad-0572-4e47-96c7-c2395cfe286d","version":"1.0.2"}],"metadata":{"authors":["oSkullo"],"license":"See LICENSE.txt"}};
     man.header.uuid = crypto.randomUUID(); man.modules[0].uuid = crypto.randomUUID();
     zip.file('manifest.json', JSON.stringify(man, null, 2));
     const blob = await zip.generateAsync({type:'blob'}), link = document.createElement('a');
