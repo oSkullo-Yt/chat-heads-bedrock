@@ -84,14 +84,13 @@ function alerts(node, names) {
   const b0 = src.default_head_0.bindings.slice(0,2), rc = {binding_type:'view', source_property_name:"('§r' + #clean)", target_property_name:'#rc'};
   const hit = `(not ((#rc - '@${ME}') = #rc))`;
   const show = expr => [...structuredClone(b0), {...rc}, {binding_type:'view', source_property_name:expr, target_property_name:'#visible'}];
-  const at = (y, more) => ({anchor_from:'top_left', anchor_to:'top_middle', '$ch_alert_y|default':0, offset:['125%', y], visible:false, ...more});
+  const at = (y, more) => ({anchor_from:'top_left', anchor_to:'top_middle', [y+'|default']:['125%', y === '$ch_alert_y' ? '0px' : '11px'], offset:y, visible:false, ...more});
   const line = (key, y, text, color, expr) => node.push({[key]: at(y, {type:'label', text, color, localize:false, shadow:true, layer:62, bindings:show(expr)})});
   const bg = (key, y) => node.push({[key]: at(y, {type:'image', texture:'textures/ui/Black', alpha:0.75, size:['110%', 11], layer:60, bindings:show(hit)})});
   bg('alert_bg_top', '$ch_alert_y'); bg('alert_bg_low', '$ch_alert_low');
   names.forEach((n,i) => line('alert_from_'+i, '$ch_alert_y', `@${n} mentioned you`, [1,0.85,0.2], `(${hit} and ${has(n)})`));
   line('alert_from_other', '$ch_alert_y', 'Someone mentioned you', [1,0.85,0.2], names.length ? `(${hit} and (not (${names.map(has).join(' or ')})))` : hit);
   node.push({alert_text: at('$ch_alert_low', {type:'label', text:'#text', localize:false, layer:62, size:['105%', 10], bindings:[{binding_type:'view', source_control_name:'chat_text', resolve_sibling_scope:true, source_property_name:'#text', target_property_name:'#text'}, ...show(hit)]})});
-  node.slice(node.findIndex(c => c.alert_bg_top)).forEach(c => Object.values(c).forEach(v => { if (v.offset[1] === '$ch_alert_low') { v['$ch_alert_low|default'] = 11; } }));
 }
 const has = n => '(' + ['>',' >',' »','»',':',' ➜',' ➤',' →',' |'].map(s => `(not ((#rc - '${n}${s}') = #rc))`).join(' or ') + ')';
 function patch(node, names) {
@@ -123,7 +122,7 @@ $('dl').onclick = async () => {
     for (const [f, d] of Object.entries(BASE.ui)) { const copy = structuredClone(d); delete copy.chat_screen_content; patch(copy, names); zip.file('ui/'+f, JSON.stringify(copy)); }
     heads.forEach(h => zip.file(`textures/chat_heads/users/${h.name}.png`, h.png, {base64:true}));
     zip.file('pack_icon.png', BASE.icon, {base64:true}); zip.file('LICENSE.txt', BASE.lic);
-    const man = {"format_version":3,"header":{"name":"§aChat Heads Config","description":"Player heads next to chat messages. Add the Chat Heads Config pack to show your own skin head and other players\u2019 heads.","uuid":"62c5a323-2430-4367-921a-7d55fdc6f63b","version":"1.0.0","min_engine_version":"1.26.0"},"modules":[{"type":"resources","description":"Player heads next to chat messages","uuid":"704e3cad-0572-4e47-96c7-c2395cfe286d","version":"1.0.0"}],"metadata":{"authors":["oSkullo"],"license":"See LICENSE.txt"}};
+    const man = {"format_version":3,"header":{"name":"§aChat Heads Config","description":"Player heads next to chat messages. Add the Chat Heads Config pack to show your own skin head and other players\u2019 heads.","uuid":"62c5a323-2430-4367-921a-7d55fdc6f63b","version":"1.0.1","min_engine_version":"1.26.0"},"modules":[{"type":"resources","description":"Player heads next to chat messages","uuid":"704e3cad-0572-4e47-96c7-c2395cfe286d","version":"1.0.1"}],"metadata":{"authors":["oSkullo"],"license":"See LICENSE.txt"}};
     man.header.uuid = crypto.randomUUID(); man.modules[0].uuid = crypto.randomUUID();
     zip.file('manifest.json', JSON.stringify(man, null, 2));
     const blob = await zip.generateAsync({type:'blob'}), link = document.createElement('a');
