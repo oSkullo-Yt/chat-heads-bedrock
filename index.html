@@ -82,7 +82,7 @@ let FX_OF = {}, ME = '', LAYOUT = 'normal';
 const ENDS = ['>', ':', ' [', ' »', '»', ' ➜', ' ➤', ' →', ' |', ...'0123456789abcdefghijklmnopqrstuvr'.split('').map(c => '§' + c), ' §'];
 const has = n => `(not ((#n${ENDS.map(s => ` - '${n}${s}'`).join('')}) = #n))`;
 const any = names => names.length ? '(' + names.map(has).join(' or ') + ')' : "(1 = 0)";
-function show(src, expr) {
+function vis(src, expr) {
   return [{binding_type:'view', source_control_name:src, resolve_sibling_scope:true, source_property_name:"('§r' + #text)", target_property_name:'#n'},
           {binding_type:'view', source_property_name:expr, target_property_name:'#visible'}];
 }
@@ -90,7 +90,7 @@ function alerts(node, names, src) {
   if (!ME || src !== 'chat_text') return;
   const hit = `(not ((#n - '@${ME}') = #n))`;
   const [top, low] = LAYOUT === 'java' ? ['-150px', '-139px'] : ['0px', '11px'];
-  const add = (key, y, expr, more) => node.push({[key]: {anchor_from:'top_left', anchor_to:'top_middle', offset:['125%', y], visible:false, bindings:show(src, expr), ...more}});
+  const add = (key, y, expr, more) => node.push({[key]: {anchor_from:'top_left', anchor_to:'top_middle', offset:['125%', y], visible:false, bindings:vis(src, expr), ...more}});
   const title = (key, text, expr) => add(key, top, expr, {type:'label', text, color:[1,0.85,0.2], localize:false, shadow:true, layer:62});
   const bg = {type:'image', texture:'textures/ui/Black', alpha:0.75, size:['110%', '11px'], layer:60};
   add('alert_bg_top', top, hit, bg); add('alert_bg_low', low, hit, bg);
@@ -104,17 +104,17 @@ function patch(node, names) {
     const tpl = node.find(c => c.my_head).my_head, src = tpl.bindings[0].source_control_name;
     const fallback = node.find(c => c.default_head_0).default_head_0;
     for (let i = node.length - 1; i >= 0; i--) if (Object.keys(node[i]).some(k => k === 'my_head' || k.startsWith('default_head_'))) node.splice(i, 1);
-    node.push({default_head_0: {...fallback, bindings:show(src, `((not ((#n - '> ') = #n)) and (not ${any(names)}))`)}});
+    node.push({default_head_0: {...fallback, bindings:vis(src, `((not ((#n - '> ') = #n)) and (not ${any(names)}))`)}});
     alerts(node, names, src);
     const ti = node.findIndex(c => c.tap_me);
     if (ti >= 0) {
       const tap = node.splice(ti, 1)[0].tap_me;
-      names.forEach((n,i) => { const t = structuredClone(tap); t.bindings = show(src, has(n)); t.controls[0].box.controls[0].ch_msg.property_bag['#msg'] = '@' + n; node.push({['tap_user_'+i]: t}); });
+      names.forEach((n,i) => { const t = structuredClone(tap); t.bindings = vis(src, has(n)); t.controls[0].box.controls[0].ch_msg.property_bag['#msg'] = '@' + n; node.push({['tap_user_'+i]: t}); });
     }
     names.forEach((n,i) => {
       const longer = names.filter(o => o!==n && o.toLowerCase().endsWith(n.toLowerCase()));
       const expr = longer.length ? `(${has(n)} and (not ${any(longer)}))` : has(n);
-      const head = {...tpl, texture:'textures/chat_heads/users/'+n, visible:false, bindings:show(src, expr)};
+      const head = {...tpl, texture:'textures/chat_heads/users/'+n, visible:false, bindings:vis(src, expr)};
       node.push({['user_head_'+i]: head});
       const e = FX_OF[n];
       if (FX[e]) node.push({['user_fx_'+i]: {...head, texture:'textures/chat_heads/fx/'+e, layer:head.layer+1, uv_size:[32,32], uv:`@${head.layer > 30 ? 'hud' : 'chat'}.anim_fx`}});
