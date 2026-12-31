@@ -126,7 +126,7 @@ $('done').onclick = async () => {
   let status = 0, offline = !DB_URL;
   if (DB_URL) try { const r = await fetch(`${DB_URL}/heads/${encodeURIComponent(key)}.json`, {method:'PUT', body:JSON.stringify(head)}); if (!r.ok) status = r.status; }
   catch { offline = true; }
-  if (status) say(`The server refused this name (error ${status}). It may already be approved for someone else.`);
+  if (status) say(`The server refused this name (error ${status}). It is probably already taken.`);
   else try {
     if (offline) { const all = local(); all[key] = head; localStorage.setItem('ch_heads', JSON.stringify(all)); }
     else {
@@ -136,7 +136,7 @@ $('done').onclick = async () => {
       lockName();
     }
     await load(); step(1);
-    say(offline ? 'Saved on this device only, so others can’t see it yet. You can download your pack now.' : 'Added! Your own download includes it now. Others see it after review.');
+    say(offline ? 'Saved on this device only, so others can’t see it yet. You can download your pack now.' : 'Added! Your own download includes it now. Others get it in their next download.');
   } catch { say('This browser blocked saving. Open the site in Chrome and try again.'); }
   $('done').disabled = false;
 };
@@ -247,7 +247,7 @@ async function load() {
     const r = await fetch(`${DB_URL}/heads.json`, {cache:'no-store'}); if (!r.ok) throw r.status;
     const a = await fetch(`${DB_URL}/approved.json`, {cache:'no-store'}); if (!a.ok) throw a.status;
     const ok = await a.json() || {}, own = mine();
-    show(Object.entries(await r.json() || {}).filter(([k]) => ok[k] === true || own.includes(k)).map(([,v]) => v).concat(Object.values(local())));
+    show(Object.entries(await r.json() || {}).filter(([k]) => ok[k] !== false).map(([,v]) => v).concat(Object.values(local())));
   } catch (e) {
     show(Object.values(local()));
     const web = /^https?:$/.test(location.protocol) && !/claude|usercontent/.test(location.hostname);
